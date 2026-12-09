@@ -1,5 +1,5 @@
 # Build on the native host arch to avoid QEMU emulation; Go cross-compiles to TARGETARCH natively.
-FROM --platform=$BUILDPLATFORM golang:1.26.4-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS builder
 ARG TARGETARCH
 WORKDIR /build
 COPY go.mod go.sum ./
