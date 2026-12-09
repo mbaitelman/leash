@@ -6,6 +6,8 @@ Leash is a governance-as-code framework for Datadog. Define policies in YAML —
 
 Inspired by [Cloud Custodian](https://cloudcustodian.io).
 
+**Website:** [mbaitelman.github.io/leash](https://mbaitelman.github.io/leash/)
+
 ## UI
 
 `leash serve` exposes a web UI for running policies, browsing results, and editing policy files — with live log streaming and dark mode.
@@ -47,7 +49,7 @@ policies:
 2. Run `leash run` — Leash queries the Datadog API, applies your filters, and executes the actions.
 3. Findings are emitted as structured JSON, ready for dashboards or alerting pipelines.
 
-By default every run is a **dry run** — mutating actions (tag, delete) are logged but not executed unless you opt in with `--dry-run=false`.
+By default every run is a **dry run** — mutating actions (tag, delete, user.disable) are logged but not executed unless you opt in with `--dry-run=false`.
 
 ---
 
@@ -190,6 +192,7 @@ filters:
 | `notify` | No | POST a message to a Slack webhook |
 | `tag` | Yes | Add tags to matched resources; optionally remove them from passing resources (`remove_on_pass: true`) |
 | `delete` | Yes | Delete the resource (requires `confirm: true` in YAML) |
+| `user.disable` | Yes | Disable a Datadog user account (`datadog.user` only; requires `confirm: true` in YAML) |
 
 **report:**
 ```yaml
@@ -216,6 +219,13 @@ filters:
 **delete** (requires two explicit opt-ins):
 ```yaml
 - type: delete
+  confirm: true    # Must be in the YAML
+  # AND --dry-run=false must be passed on the CLI
+```
+
+**user.disable** (resource-scoped to `datadog.user`; requires two explicit opt-ins):
+```yaml
+- type: user.disable
   confirm: true    # Must be in the YAML
   # AND --dry-run=false must be passed on the CLI
 ```
@@ -289,12 +299,15 @@ LEASH_SCHEDULE="0 6 * * *" leash serve     # daily at 06:00 via env var
 
 Additional flags:
 ```
+--host string       Bind address (default: all interfaces; use 127.0.0.1 to restrict to localhost)
 --port string       Port to listen on (default "8080")
 --runs-dir string   Directory for storing run results (default "./runs")
 --schedule string   Cron expression for automatic runs (overrides LEASH_SCHEDULE env var)
 ```
 
 **Schedule precedence:** `--schedule` flag → `LEASH_SCHEDULE` env var → no automatic runs.
+
+> **Security note:** the web UI has no built-in authentication — it can trigger live (non-dry-run) actions and edit policy files. By default it listens on all interfaces; use `--host 127.0.0.1` to keep it local, or put an authenticating reverse proxy in front of it before exposing it beyond your machine. Cross-origin browser requests to the API are rejected.
 
 The schedule uses standard 5-field cron syntax: `minute hour day month weekday`. An invalid expression is rejected at startup before the server begins accepting connections. Each scheduled run uses the same dry-run setting as the server (`--dry-run`, default `true`) and saves its findings to `--runs-dir` like any manual run.
 

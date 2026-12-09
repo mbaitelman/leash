@@ -20,15 +20,15 @@ func (p *userProvider) ResourceType() string { return "datadog.user" }
 
 func (p *userProvider) List(ctx context.Context, client *datadog.APIClient) ([]Resource, error) {
 	api := datadogV2.NewUsersApi(client)
-	resp, _, err := api.ListUsers(ctx, *datadogV2.NewListUsersOptionalParameters().WithPageSize(500))
-	if err != nil {
-		return nil, fmt.Errorf("listing users: %w", err)
-	}
+	items, cancel := api.ListUsersWithPagination(ctx, *datadogV2.NewListUsersOptionalParameters().WithPageSize(500))
+	defer cancel()
 
-	users := resp.GetData()
-	resources := make([]Resource, 0, len(users))
-	for i := range users {
-		resources = append(resources, &userResource{inner: users[i], client: client})
+	var resources []Resource
+	for item := range items {
+		if item.Error != nil {
+			return nil, fmt.Errorf("listing users: %w", item.Error)
+		}
+		resources = append(resources, &userResource{inner: item.Item, client: client})
 	}
 	return resources, nil
 }
@@ -74,11 +74,33 @@ func (r *userResource) Properties() map[string]any {
 	if attrs.ServiceAccount != nil {
 		props["service_account"] = *attrs.ServiceAccount
 	}
+	if attrs.MfaEnabled != nil {
+		props["mfa_enabled"] = *attrs.MfaEnabled
+	}
+	if attrs.Verified != nil {
+		props["verified"] = *attrs.Verified
+	}
+	if v := attrs.LastLoginTime.Get(); v != nil {
+		props["last_login"] = *v
+	}
+	// The SDK does not model allowed_login_methods (as of v2.61.0), but the
+	// API returns it; unrecognized attributes land in AdditionalProperties.
+	if v, ok := attrs.AdditionalProperties["allowed_login_methods"]; ok {
+		if items, ok := v.([]any); ok {
+			methods := make([]string, 0, len(items))
+			for _, item := range items {
+				if s, ok := item.(string); ok {
+					methods = append(methods, s)
+				}
+			}
+			props["allowed_login_methods"] = methods
+		}
+	}
 	return props
 }
 
-// Disable disables the user (Datadog does not hard-delete users).
-func (r *userResource) Delete(ctx context.Context) error {
+// Disable disables the user via Datadog's "Disable a user" API (Datadog does not hard-delete users).
+func (r *userResource) Disable(ctx context.Context) error {
 	api := datadogV2.NewUsersApi(r.client)
 	_, err := api.DisableUser(ctx, r.inner.GetId())
 	return err
