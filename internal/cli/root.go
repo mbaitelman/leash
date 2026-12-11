@@ -7,6 +7,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Version is set at build time via -ldflags "-X .../internal/cli.Version=...".
+var Version = "dev"
+
 var (
 	policyPaths  []string
 	dryRun       bool
@@ -15,8 +18,9 @@ var (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "leash",
-	Short: "Leash — Datadog governance framework",
+	Use:     "leash",
+	Short:   "Leash — Datadog governance framework",
+	Version: Version,
 	Long: `Leash evaluates declarative YAML policies against Datadog resources
 and reports compliance findings.
 
